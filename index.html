@@ -67,8 +67,6 @@
   <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
-  <link rel="stylesheet" href="https://unpkg.com/katex@0.16.9/dist/katex.min.css">
-  <script src="https://unpkg.com/katex@0.16.9/dist/katex.min.js"></script>
 </head>
 
 <body class="bg-[#F8FAFC] text-[#1E293B]">
@@ -8434,135 +8432,11 @@
       );
     }
 
-    const LATEX_COMMANDS = [
-      "leftarrow", "rightarrow", "leftrightarrow", "partial", "epsilon", "varepsilon",
-      "omicron", "alpha", "gamma", "delta", "theta", "vartheta", "kappa", "lambda",
-      "sigma", "omega", "frac", "sqrt", "cdot", "times", "div", "beta", "zeta",
-      "iota", "rho", "tau", "upsilon", "phi", "varphi", "chi", "psi", "sum",
-      "prod", "lim", "log", "ln", "eta", "le", "leq", "ge", "geq", "neq", "approx",
-      "equiv", "infty", "in", "notin", "subset", "subseteq", "cup", "cap", "forall",
-      "exists", "nabla", "vec", "hat", "bar", "tilde", "dot", "ddot", "nu", "mu",
-      "pi", "xi"
-    ].sort((a, b) => b.length - a.length);
-
-    // 改用通用捕获组，去掉 Safari 不兼容的 (?<!\\)
-    const LATEX_COMMAND_REGEX = new RegExp(`(\\\\)?\\b(${LATEX_COMMANDS.join("|")})\\b`, "g");
-
-    function normalizeMathForKatex(mathText) {
-      return mathText
-        // 深度逆向校正被 JS 引擎原生错误吃掉转义的控制字符序列
-        .replace(/\x08(?=eta)/g, "\\b")
-        .replace(/\x0c(?=rac)/g, "\\f")
-        .replace(/\n(?=abla)/g, "\\n")
-        .replace(/\r(?=ho)/g, "\\r")
-        .replace(/\t(?=au|heta|imes)/g, "\\t")
-        .replace(/\x0b(?=ari|ec|ar)/g, "\\v")
-        .replace(/⟨/g, "\\langle ")
-        .replace(/⟩/g, "\\rangle ")
-        // 通过回调函数判断前面是否有反斜杠，保证全浏览器 100% 兼容
-        .replace(LATEX_COMMAND_REGEX, (match, backslash, command) => {
-          return backslash ? match : "\\" + command;
-        });
-    }
-
-    function renderKatex(mathText, displayMode) {
-      const cleanMath = normalizeMathForKatex(mathText.trim());
-      return window.katex.renderToString(cleanMath, {
-        throwOnError: false,
-        displayMode,
-        strict: false,
-        trust: false
-      });
-    }
-
-    // 终极全场景数学符号与 LaTeX 编译器适配预处理函数
-    function preprocessMathText(text) {
-      if (!text) return "";
-
-      return text.replace(
-        /(\$\$)([\s\S]*?)(\$\$)|(\$)((?:[^\$]|\\\$)*?)(\$)|(\\\[)([\s\S]*?)(\\\])|(\\\()([\s\S]*?)(\\\))/g,
-        (match, blockStart, blockMath, blockEnd, inlineStart, inlineMath, inlineEnd, bracketStart, bracketMath, bracketEnd, parenStart, parenMath, parenEnd) => {
-          if (blockStart) return `${blockStart}${normalizeMathForKatex(blockMath)}${blockEnd}`;
-          if (inlineStart) return `${inlineStart}${normalizeMathForKatex(inlineMath)}${inlineEnd}`;
-          if (bracketStart) return `${bracketStart}${normalizeMathForKatex(bracketMath)}${bracketEnd}`;
-          return `${parenStart}${normalizeMathForKatex(parenMath)}${parenEnd}`;
-        }
-      );
-    }
-
-    // 自动使用 KaTeX 渲染各类 LaTeX 公式与普通文本
+    // 纯文本渲染：已移除公式渲染管线（本题库题干/选项/解析无公式需求，
+    // 原管线会误判普通文本、偶发渲染错误）。仅保留 **粗体** 与 `代码` 样式。
     function FormattedText({ text }) {
       if (!text) return null;
-      const preprocessedText = preprocessMathText(text);
-      const mathRegex = /(\$\$(?:[^\$]|\\\$)*?\ shatter\$\$|\$(?:[^\$]|\\\$)*?\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\))/g;
-      const segments = preprocessedText.split(mathRegex);
-
-      return (
-        <span>
-          {segments.map((segment, idx) => {
-            if (!segment) return null;
-
-            const isBlockMath = (segment.startsWith("$$") && segment.endsWith("$$")) || (segment.startsWith("\\[") && segment.endsWith("\\]"));
-            const isInlineMath = (segment.startsWith("$") && segment.endsWith("$")) || (segment.startsWith("\\(") && segment.endsWith("\\)"));
-
-            if (isBlockMath) {
-              const mathText = segment.slice(2, -2).trim();
-              if (window.katex) {
-                try {
-                  const html = renderKatex(mathText, true);
-                  return <div key={`block-${idx}`} className="my-2 p-1 text-center overflow-x-auto bg-slate-50/50 rounded-lg text-slate-900" dangerouslySetInnerHTML={{ __html: html }} />;
-                } catch (err) {
-                  return <pre key={`block-${idx}`} className="p-2 bg-rose-50 rounded text-rose-600 font-mono text-xs text-center">{segment}</pre>;
-                }
-              } else {
-                return <pre key={`block-${idx}`} className="p-2 bg-slate-50 border rounded text-slate-600 font-mono text-xs text-center">{segment}</pre>;
-              }
-            }
-
-            if (isInlineMath) {
-              const mathText = segment.startsWith("$") ? segment.slice(1, -1) : segment.slice(2, -2);
-              if (window.katex) {
-                try {
-                  const html = renderKatex(mathText, false);
-                  return <span key={`inline-${idx}`} className="inline-block align-middle mx-1 font-normal text-slate-900" dangerouslySetInnerHTML={{ __html: html }} />;
-                } catch (err) {
-                  return <code key={`inline-${idx}`} className="px-1 py-0.5 bg-rose-50 border border-rose-100 rounded text-rose-655 font-mono text-xs mx-0.5">{segment}</code>;
-                }
-              } else {
-                return <code key={`inline-${idx}`} className="px-1 py-0.5 bg-slate-50 border border-slate-155 rounded text-slate-600 font-mono text-xs mx-0.5">{segment}</code>;
-              }
-            }
-
-            const extraMathRegex = /(\\[a-zA-Z]+ohn(?:_\{?[a-zA-Z0-9_*+-]+\}?)?(?:\^\{?[a-zA-Z0-9_*+-]+\}?)?|⟨[^⟩]+⟩)/g;
-            const subSegments = segment.split(extraMathRegex);
-
-            return (
-              <span key={`text-seg-${idx}`}>
-                {subSegments.map((subSeg, sIdx) => {
-                  if (!subSeg) return null;
-                  const isStandaloneLatex = subSeg.startsWith("\\");
-                  const isStandaloneTuple = subSeg.startsWith("⟨") && subSeg.endsWith("⟩");
-
-                  if (isStandaloneLatex || isStandaloneTuple) {
-                    let mathText = subSeg;
-                    if (window.katex) {
-                      try {
-                        const html = renderKatex(mathText, false);
-                        return <span key={`standalone-${sIdx}`} className="inline-block align-middle mx-1 font-normal text-slate-900" dangerouslySetInnerHTML={{ __html: html }} />;
-                      } catch (err) {
-                        return <code key={`standalone-${sIdx}`} className="px-1 py-0.5 bg-slate-55 border rounded text-rose-600 font-mono text-xs mx-0.5">{subSeg}</code>;
-                      }
-                    } else {
-                      return <code key={`standalone-${sIdx}`} className="px-1 py-0.5 bg-slate-50 border rounded text-indigo-600 font-mono text-xs mx-0.5">{subSeg}</code>;
-                    }
-                  }
-                  return renderMarkdownStyle(subSeg, sIdx);
-                })}
-              </span>
-            );
-          })}
-        </span>
-      );
+      return <span>{renderMarkdownStyle(text, "ft")}</span>;
     }
 
     function App() {
@@ -9668,12 +9542,12 @@
                               {isMultiQuestion && <span className="text-xs font-bold text-indigo-600 border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 rounded mr-1.5 align-middle">多选题</span>}
                               <FormattedText text={qObj.s} />
                             </h3>
+                          </div>
                           {qObj.img && (
-                            <div className="mb-1 rounded-xl border border-slate-200 bg-white p-2 flex justify-center">
-                              <img src={qObj.img} alt="题目配图" className="max-w-full max-h-72 object-contain rounded-lg" loading="lazy" />
+                            <div className="w-full rounded-xl border border-slate-200 bg-white p-2 flex justify-center">
+                              <img src={qObj.img} alt="题目配图" className="w-auto max-w-full h-auto max-h-64 sm:max-h-80 object-contain rounded-lg" loading="lazy" />
                             </div>
                           )}
-                          </div>
 
                           {/* 选项组 */}
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-2 md:gap-2.5">
@@ -9855,8 +9729,8 @@
 
                               <h4 className="text-[15px] md:text-base lg:text-lg font-bold text-slate-900 leading-normal mb-2"><FormattedText text={item.s} /></h4>
                               {item.img && (
-                                <div className="mb-2 rounded-xl border border-slate-200 bg-white p-2 flex justify-center">
-                                  <img src={item.img} alt="题目配图" className="max-w-full max-h-60 object-contain rounded-lg" loading="lazy" />
+                                <div className="mb-2 w-full rounded-xl border border-slate-200 bg-white p-2 flex justify-center">
+                                  <img src={item.img} alt="题目配图" className="w-auto max-w-full h-auto max-h-60 object-contain rounded-lg" loading="lazy" />
                                 </div>
                               )}
 
