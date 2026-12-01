@@ -8604,7 +8604,7 @@
           const cachedGuideSeen = localStorage.getItem("aero_quiz_guide_seen_v1");
           const cachedLocked = localStorage.getItem("aero_quiz_locked_mode_v1");
 
-          if (cachedAnswers) setAnswers(JSON.parse(cachedAnswers));
+          if (cachedAnswers) { const _p = JSON.parse(cachedAnswers); for (const k in _p) { if (typeof _p[k] === "string") _p[k] = _p[k].replace(/, /g, ","); } setAnswers(_p); }
           if (cachedSeqIndex) setSeqIndex(parseInt(cachedSeqIndex, 10));
           if (cachedTab) setActiveTab(cachedTab);
           if (cachedForced) setForcedMistakes(JSON.parse(cachedForced));
@@ -8756,7 +8756,7 @@
           return;
         }
         triggerModeLock();
-        const formattedAnswer = [...localMultiSelect].sort().join(", ");
+        const formattedAnswer = [...localMultiSelect].sort().join(",");
         setAnswers((prev) => ({
           ...prev,
           [questionId]: formattedAnswer
